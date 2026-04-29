@@ -48,9 +48,20 @@ public class CardService {
     }
 
     public String generateCardNumber() {
-        return "4970" +
-                random.nextInt(1000, 9999) +
-                random.nextInt(1000, 9999) +
+        return "4970" + " " +
+                random.nextInt(1000, 9999) + " " +
+                random.nextInt(1000, 9999) + " " +
                 random.nextInt(1000, 9999);
+    }
+
+    public long countAll() {
+        return cardRepository.count();
+    }
+
+    public long countActive() {
+        return cardRepository.findAll()
+                .stream()
+                .filter(Card::isActive)
+                .count();
     }
 }

@@ -51,4 +51,16 @@ public class TransactionService {
                 .build();
         return transactionRepository.save(transaction);
     }
+
+    public long countAll() {
+        return transactionRepository.count();
+
+    }
+
+    public long countSuspiciousOrRefused() {
+        return transactionRepository.findAll()
+                .stream()
+                .filter(transaction -> transaction.getStatus().name().equals("SUSPICIOUS")  || transaction.getStatus().name().equals("REFUSED"))
+                .count();
+    }
 }
