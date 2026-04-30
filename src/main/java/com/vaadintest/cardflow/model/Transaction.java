@@ -27,7 +27,14 @@ public class Transaction {
     private LocalDateTime date;
 
     @Enumerated(EnumType.STRING)
+    private TransactionChannel channel;
+
+    @Enumerated(EnumType.STRING)
     private TransactionStatus status;
+
+    private double fee;
+
+    private double netAmount;
 
     @ManyToOne
     private Card card;

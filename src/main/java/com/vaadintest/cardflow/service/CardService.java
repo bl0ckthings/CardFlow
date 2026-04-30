@@ -4,6 +4,7 @@ import com.vaadintest.cardflow.model.Card;
 import com.vaadintest.cardflow.repository.CardRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Random;
 
@@ -20,11 +21,21 @@ public class CardService {
     }
 
     public Card createCard(String holderName, double limitAmount) {
+        return createCard(holderName, limitAmount, false, 0);
+    }
+
+    public Card createCard(String holderName, double limitAmount, boolean oneTimeUse, double oneTimeAmount) {
+        LocalDate creationDate = LocalDate.now();
         Card card = Card.builder()
                 .holderName(holderName)
                 .limitAmount(limitAmount)
                 .cardNumber(generateCardNumber())
                 .active(true)
+                .oneTimeUse(oneTimeUse)
+                .oneTimeAmount(oneTimeUse ? oneTimeAmount : 0)
+                .used(false)
+                .creationDate(creationDate)
+                .expiryDate(creationDate.plusYears(5))
                 .build();
         return cardRepository.save(card);
     }

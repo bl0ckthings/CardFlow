@@ -5,7 +5,9 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class FraudDetectionService {
+    public static final double SUSPICIOUS_AMOUNT_THRESHOLD = 2200;
+
     public boolean isSuspicious(Card card, double amount) {
-        return amount > 1000;
+        return amount > SUSPICIOUS_AMOUNT_THRESHOLD;
     }
 }
