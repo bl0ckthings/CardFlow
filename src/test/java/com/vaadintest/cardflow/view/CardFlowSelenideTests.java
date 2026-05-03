@@ -68,16 +68,16 @@ class CardFlowSelenideTests {
 
         open(url("/cards"));
 
-        $("vaadin-grid").shouldHave(text("BLOQUEE"));
+        $("vaadin-grid").shouldHave(text("BLOCKED"));
     }
 
     @Test
     void showsAcceptedRefusedAndSuspiciousPayments() {
-        Card activeCard = cardService.createCard("Active User", 2000);
+        Card activeCard = cardService.createCard("Active User", 3000);
         Card limitedCard = cardService.createCard("Limited User", 100);
         transactionService.simulatePayment(activeCard.getId(), 100, "Monoprix", TransactionChannel.ONLINE);
         transactionService.simulatePayment(limitedCard.getId(), 150, "Apple Store", TransactionChannel.ONLINE);
-        transactionService.simulatePayment(activeCard.getId(), 1200, "Hotel Europe", TransactionChannel.ONLINE);
+        transactionService.simulatePayment(activeCard.getId(), 2300, "Hotel Europe", TransactionChannel.ONLINE);
 
         open(url("/transactions"));
 

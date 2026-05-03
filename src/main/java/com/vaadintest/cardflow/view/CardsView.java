@@ -3,6 +3,7 @@ package com.vaadintest.cardflow.view;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.H1;
@@ -15,6 +16,8 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadintest.cardflow.model.Card;
+import com.vaadintest.cardflow.model.CardStatus;
+import com.vaadintest.cardflow.model.CardType;
 import com.vaadintest.cardflow.service.CardService;
 
 import java.text.NumberFormat;
@@ -49,6 +52,12 @@ public class CardsView extends VerticalLayout {
         limitAmount.setId("limitAmount");
         limitAmount.setSuffixComponent(new Span("€"));
 
+        ComboBox<CardType> cardType = new ComboBox<>("Type de carte");
+        cardType.setId("cardType");
+        cardType.setItems(CardType.values());
+        cardType.setValue(CardType.VIRTUAL);
+        cardType.setItemLabelGenerator(this::formatCardType);
+
         Checkbox oneTimeUse = new Checkbox("Carte à usage unique");
         oneTimeUse.setId("oneTimeUse");
 
@@ -62,9 +71,9 @@ public class CardsView extends VerticalLayout {
         Button createButton = new Button("Créer une carte");
         createButton.setId("createCardButton");
         createButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        createButton.addClickListener(event -> createCard(holderName, limitAmount, oneTimeUse, oneTimeAmount));
+        createButton.addClickListener(event -> createCard(holderName, limitAmount, cardType, oneTimeUse, oneTimeAmount));
 
-        FormLayout form = new FormLayout(holderName, limitAmount, oneTimeUse, oneTimeAmount, createButton);
+        FormLayout form = new FormLayout(holderName, limitAmount, cardType, oneTimeUse, oneTimeAmount, createButton);
         form.addClassName("form-card");
         form.setResponsiveSteps(
                 new FormLayout.ResponsiveStep("0", 1),
@@ -76,10 +85,11 @@ public class CardsView extends VerticalLayout {
         refreshGrid();
     }
 
-    private void createCard(TextField holderName, NumberField limitAmount, Checkbox oneTimeUse, NumberField oneTimeAmount) {
+    private void createCard(TextField holderName, NumberField limitAmount, ComboBox<CardType> cardType, Checkbox oneTimeUse, NumberField oneTimeAmount) {
         String name = holderName.getValue();
         Double limit = limitAmount.getValue();
         Double authorizedAmount = oneTimeAmount.getValue();
+        CardType selectedType = cardType.getValue() == null ? CardType.VIRTUAL : cardType.getValue();
 
         if (name == null || name.isBlank()) {
             Notification.show("Nom obligatoire");
@@ -94,10 +104,11 @@ public class CardsView extends VerticalLayout {
             return;
         }
 
-        cardService.createCard(name, limit, oneTimeUse.getValue(), authorizedAmount == null ? 0 : authorizedAmount);
+        cardService.createCard(name, limit, oneTimeUse.getValue(), authorizedAmount == null ? 0 : authorizedAmount, selectedType);
 
         holderName.clear();
         limitAmount.clear();
+        cardType.setValue(CardType.VIRTUAL);
         oneTimeUse.clear();
         oneTimeAmount.clear();
         oneTimeAmount.setEnabled(false);
@@ -109,27 +120,63 @@ public class CardsView extends VerticalLayout {
     private void configureGrid() {
         grid.addClassName("data-grid");
         grid.addColumn(Card::getId).setHeader("ID").setAutoWidth(true);
-        grid.addColumn(Card::getHolderName).setHeader("Titulaire").setAutoWidth(true);
+        grid.addColumn(Card::getDisplayHolderName).setHeader("Titulaire").setAutoWidth(true);
         grid.addColumn(Card::getMaskedCardNumber).setHeader("Numéro masqué").setAutoWidth(true);
         grid.addColumn(card -> card.getExpiryDate() == null ? "-" : card.getExpiryDate().format(DATE_FORMAT)).setHeader("Expiration").setAutoWidth(true);
         grid.addColumn(card -> CURRENCY_FORMAT.format(card.getLimitAmount())).setHeader("Plafond").setAutoWidth(true);
-        grid.addComponentColumn(card -> statusBadge(card.isActive() ? "ACTIVE" : "BLOQUEE", card.isActive() ? "accepted" : "refused")).setHeader("Statut").setAutoWidth(true);
-        grid.addComponentColumn(card -> statusBadge(card.isOneTimeUse() ? "USAGE UNIQUE" : "STANDARD", card.isOneTimeUse() ? "suspicious" : "neutral")).setHeader("Type").setAutoWidth(true);
-        grid.addComponentColumn(this::actionButton).setHeader("Action").setAutoWidth(true);
+        grid.addComponentColumn(card -> statusBadge(card.getStatus().name(), statusClass(card.getStatus()))).setHeader("Statut").setAutoWidth(true);
+        grid.addComponentColumn(card -> statusBadge(formatCardType(card.getCardType()).toUpperCase(Locale.ROOT), card.getCardType() == CardType.VIRTUAL ? "accepted" : "neutral")).setHeader("Support").setAutoWidth(true);
+        grid.addComponentColumn(card -> statusBadge(card.isOneTimeUse() ? "USAGE UNIQUE" : "STANDARD", card.isOneTimeUse() ? "suspicious" : "neutral")).setHeader("Usage").setAutoWidth(true);
+        grid.addComponentColumn(this::actionButtons).setHeader("Actions").setAutoWidth(true);
     }
 
-    private Button actionButton(Card card) {
-        Button button = new Button(card.isActive() ? "Bloquer" : "Activer");
-        button.addThemeVariants(card.isActive() ? ButtonVariant.LUMO_ERROR : ButtonVariant.LUMO_SUCCESS);
+    private HorizontalLayout actionButtons(Card card) {
+        HorizontalLayout actions = new HorizontalLayout();
+        actions.setSpacing(true);
+
+        if (card.getStatus() == CardStatus.INACTIVE) {
+            actions.add(actionButton("Activer", ButtonVariant.LUMO_SUCCESS, () -> cardService.activateCard(card.getId())));
+        }
+        if (card.getStatus() == CardStatus.ACTIVE) {
+            actions.add(actionButton("Suspendre", ButtonVariant.LUMO_CONTRAST, () -> cardService.suspendCard(card.getId())));
+        }
+        if (card.getStatus() == CardStatus.SUSPENDED) {
+            actions.add(actionButton("Réactiver", ButtonVariant.LUMO_SUCCESS, () -> cardService.reactivateCard(card.getId())));
+        }
+        if (card.getStatus() == CardStatus.ACTIVE || card.getStatus() == CardStatus.INACTIVE || card.getStatus() == CardStatus.SUSPENDED) {
+            actions.add(actionButton("Bloquer", ButtonVariant.LUMO_ERROR, () -> cardService.blockCard(card.getId())));
+            actions.add(actionButton("Annuler", ButtonVariant.LUMO_TERTIARY, () -> cardService.cancelCard(card.getId())));
+        }
+
+        if (actions.getComponentCount() == 0) {
+            actions.add(new Span("-"));
+        }
+        return actions;
+    }
+
+    private Button actionButton(String label, ButtonVariant variant, Runnable action) {
+        Button button = new Button(label);
+        button.addThemeVariants(variant);
         button.addClickListener(event -> {
-            if (card.isActive()) {
-                cardService.blockCard(card.getId());
-            } else {
-                cardService.unblockCard(card.getId());
-            }
+            action.run();
             refreshGrid();
         });
         return button;
+    }
+
+    private String formatCardType(CardType cardType) {
+        if (cardType == CardType.PHYSICAL) {
+            return "Physique";
+        }
+        return "Virtuelle";
+    }
+
+    private String statusClass(CardStatus status) {
+        return switch (status) {
+            case ACTIVE -> "accepted";
+            case SUSPENDED, INACTIVE -> "suspicious";
+            case BLOCKED, CANCELLED, EXPIRED -> "refused";
+        };
     }
 
     private Span statusBadge(String text, String status) {

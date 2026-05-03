@@ -1,10 +1,13 @@
 package com.vaadintest.cardflow.service;
 
 import com.vaadintest.cardflow.model.Card;
+import com.vaadintest.cardflow.model.CardStatus;
+import com.vaadintest.cardflow.model.CardType;
 import com.vaadintest.cardflow.model.Transaction;
 import com.vaadintest.cardflow.model.TransactionChannel;
 import com.vaadintest.cardflow.model.TransactionStatus;
 import com.vaadintest.cardflow.repository.CardRepository;
+import com.vaadintest.cardflow.repository.CustomerRepository;
 import com.vaadintest.cardflow.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,12 +31,19 @@ class TransactionServiceTests {
     private CardRepository cardRepository;
 
     @Autowired
+    private CustomerRepository customerRepository;
+
+    @Autowired
+    private CustomerService customerService;
+
+    @Autowired
     private TransactionRepository transactionRepository;
 
     @BeforeEach
     void cleanDatabase() {
         transactionRepository.deleteAll();
         cardRepository.deleteAll();
+        customerRepository.deleteAll();
     }
 
     @Test
@@ -56,7 +66,20 @@ class TransactionServiceTests {
     }
 
     @Test
-    void inactiveCardIsRefused() {
+    void createdCardForCustomerKeepsCustomerAndHolderSnapshot() {
+        var customer = customerService.createCustomer("Alice", "Martin", "alice@example.com", "0601020304");
+
+        Card card = cardService.createCardForCustomer(customer.getId(), 500, false, 0, CardType.VIRTUAL);
+
+        assertThat(card.getCustomer()).isEqualTo(customer);
+        assertThat(card.getHolderName()).isEqualTo("Alice Martin");
+        assertThat(card.getDisplayHolderName()).isEqualTo("Alice Martin");
+        assertThat(card.getCardNumber()).startsWith("4970 ");
+        assertThat(card.getExpiryDate()).isEqualTo(LocalDate.now().plusYears(5));
+    }
+
+    @Test
+    void blockedCardIsRefused() {
         Card card = cardService.createCard("Alice Martin", 500);
         cardService.blockCard(card.getId());
 
@@ -64,6 +87,34 @@ class TransactionServiceTests {
 
         assertThat(transaction.getStatus()).isEqualTo(TransactionStatus.REFUSED);
         assertThat(transaction.getFee()).isZero();
+    }
+
+    @Test
+    void physicalCardStartsInactiveAndCanBeActivated() {
+        Card card = cardService.createCard("Alice Martin", 500, false, 0, CardType.PHYSICAL);
+
+        Transaction refused = transactionService.simulatePayment(card.getId(), 50, "SNCF", TransactionChannel.POS);
+        cardService.activateCard(card.getId());
+        Transaction accepted = transactionService.simulatePayment(card.getId(), 50, "SNCF", TransactionChannel.POS);
+
+        assertThat(card.getCardType()).isEqualTo(CardType.PHYSICAL);
+        assertThat(card.getStatus()).isEqualTo(CardStatus.INACTIVE);
+        assertThat(refused.getStatus()).isEqualTo(TransactionStatus.REFUSED);
+        assertThat(accepted.getStatus()).isEqualTo(TransactionStatus.ACCEPTED);
+    }
+
+    @Test
+    void suspendedAndCancelledCardsAreRefused() {
+        Card suspendedCard = cardService.createCard("Alice Martin", 500);
+        Card cancelledCard = cardService.createCard("Bob Martin", 500);
+        cardService.suspendCard(suspendedCard.getId());
+        cardService.cancelCard(cancelledCard.getId());
+
+        Transaction suspendedPayment = transactionService.simulatePayment(suspendedCard.getId(), 50, "SNCF", TransactionChannel.POS);
+        Transaction cancelledPayment = transactionService.simulatePayment(cancelledCard.getId(), 50, "SNCF", TransactionChannel.POS);
+
+        assertThat(suspendedPayment.getStatus()).isEqualTo(TransactionStatus.REFUSED);
+        assertThat(cancelledPayment.getStatus()).isEqualTo(TransactionStatus.REFUSED);
     }
 
     @Test
@@ -93,7 +144,7 @@ class TransactionServiceTests {
         Transaction secondPayment = transactionService.simulatePayment(card.getId(), 20, "Amazon", TransactionChannel.ONLINE);
 
         assertThat(firstPayment.getStatus()).isEqualTo(TransactionStatus.ACCEPTED);
-        assertThat(updatedCard.isActive()).isFalse();
+        assertThat(updatedCard.getStatus()).isEqualTo(CardStatus.CANCELLED);
         assertThat(updatedCard.isUsed()).isTrue();
         assertThat(secondPayment.getStatus()).isEqualTo(TransactionStatus.REFUSED);
     }

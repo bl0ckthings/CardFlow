@@ -50,7 +50,7 @@ public class TransactionsView extends VerticalLayout {
         ComboBox<Card> cardSelector = new ComboBox<>("Carte");
         cardSelector.setId("transactionCard");
         cardSelector.setItems(cardService.findAll());
-        cardSelector.setItemLabelGenerator(card -> card.getHolderName() + " - " + card.getMaskedCardNumber());
+        cardSelector.setItemLabelGenerator(card -> card.getDisplayHolderName() + " - " + card.getMaskedCardNumber() + " - " + card.getStatus());
 
         NumberField amount = new NumberField("Montant");
         amount.setId("transactionAmount");

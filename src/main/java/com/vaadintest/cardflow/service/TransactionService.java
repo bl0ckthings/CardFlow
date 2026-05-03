@@ -1,6 +1,8 @@
 package com.vaadintest.cardflow.service;
 
 import com.vaadintest.cardflow.model.Card;
+import com.vaadintest.cardflow.model.CardStatus;
+import com.vaadintest.cardflow.model.CardType;
 import com.vaadintest.cardflow.model.Transaction;
 import com.vaadintest.cardflow.model.TransactionChannel;
 import com.vaadintest.cardflow.model.TransactionStatus;
@@ -41,7 +43,7 @@ public class TransactionService {
 
         TransactionStatus status;
 
-        if (!card.isActive()) {
+        if (!card.isPaymentAllowed()) {
             status = TransactionStatus.REFUSED;
         } else if (card.isOneTimeUse() && card.isUsed()) {
             status = TransactionStatus.REFUSED;
@@ -72,7 +74,7 @@ public class TransactionService {
 
         if (status == TransactionStatus.ACCEPTED && card.isOneTimeUse()) {
             card.setUsed(true);
-            card.setActive(false);
+            card.setStatus(CardStatus.CANCELLED);
             cardRepository.save(card);
         }
 
@@ -110,12 +112,12 @@ public class TransactionService {
             cards.add(createSeedCard("Carte Standard", 800));
             cards.add(createSeedCard("Carte Premium", 2500));
             cards.add(createSeedCard("Carte Bloquée", 900));
-            cards.get(3).setActive(false);
+            cards.get(3).setStatus(CardStatus.BLOCKED);
             cardRepository.save(cards.get(3));
         }
 
         List<Card> activeCards = cards.stream()
-                .filter(card -> card.isActive() && !card.isOneTimeUse() && card.getLimitAmount() > 0)
+                .filter(card -> card.isPaymentAllowed() && !card.isOneTimeUse() && card.getLimitAmount() > 0)
                 .toList();
         if (activeCards.isEmpty()) {
             activeCards = List.of(createSeedCard("Client Actif", 1500));
@@ -191,7 +193,8 @@ public class TransactionService {
                 .holderName(holderName)
                 .limitAmount(limitAmount)
                 .cardNumber("4970 " + random.nextInt(1000, 9999) + " " + random.nextInt(1000, 9999) + " " + random.nextInt(1000, 9999))
-                .active(true)
+                .cardType(CardType.VIRTUAL)
+                .status(CardStatus.ACTIVE)
                 .creationDate(creationDate)
                 .expiryDate(creationDate.plusYears(5))
                 .build();
